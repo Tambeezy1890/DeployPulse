@@ -1,0 +1,147 @@
+name: Deploy production
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: af-south-1
+  ECR_REPOSITORY: deploypulse-server
+  ECS_CLUSTER: deploypulse-production
+  API_SERVICE: deploypulse-api
+  API_CONTAINER: deploypulse-api
+  WORKER_SERVICE: deploypulse-worker
+  WORKER_CONTAINER: deploypulse-worker
+  HEALTH_URL: https://do1rrsxb7fee1.cloudfront.net/api/health
+
+jobs:
+  deploy:
+    name: Build and deploy to Amazon ECS
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out tested commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: arn:aws:iam::394567896329:role/deploypulse-github-deploy-role
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Sign in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push immutable image
+        env:
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          IMAGE_URI="$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+          docker build --tag "$IMAGE_URI" ./server
+          docker push "$IMAGE_URI"
+          echo "image_uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+        id: image
+
+      - name: Register API task definition
+        id: api-task
+        env:
+          IMAGE_URI: ${{ steps.image.outputs.image_uri }}
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition "$API_SERVICE" \
+            --query taskDefinition \
+            --output json > api-task.json
+
+          jq --arg IMAGE_URI "$IMAGE_URI" --arg CONTAINER "$API_CONTAINER" '
+            .containerDefinitions |= map(
+              if .name == $CONTAINER then .image = $IMAGE_URI else . end
+            )
+            | del(
+                .taskDefinitionArn,
+                .revision,
+                .status,
+                .requiresAttributes,
+                .compatibilities,
+                .registeredAt,
+                .registeredBy
+              )
+          ' api-task.json > api-task-next.json
+
+          TASK_DEFINITION_ARN=$(aws ecs register-task-definition \
+            --cli-input-json file://api-task-next.json \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+
+          echo "task_definition_arn=$TASK_DEFINITION_ARN" >> "$GITHUB_OUTPUT"
+
+      - name: Register worker task definition
+        id: worker-task
+        env:
+          IMAGE_URI: ${{ steps.image.outputs.image_uri }}
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition "$WORKER_SERVICE" \
+            --query taskDefinition \
+            --output json > worker-task.json
+
+          jq --arg IMAGE_URI "$IMAGE_URI" --arg CONTAINER "$WORKER_CONTAINER" '
+            .containerDefinitions |= map(
+              if .name == $CONTAINER then .image = $IMAGE_URI else . end
+            )
+            | del(
+                .taskDefinitionArn,
+                .revision,
+                .status,
+                .requiresAttributes,
+                .compatibilities,
+                .registeredAt,
+                .registeredBy
+              )
+          ' worker-task.json > worker-task-next.json
+
+          TASK_DEFINITION_ARN=$(aws ecs register-task-definition \
+            --cli-input-json file://worker-task-next.json \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+
+          echo "task_definition_arn=$TASK_DEFINITION_ARN" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy API and worker
+        run: |
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$API_SERVICE" \
+            --task-definition "${{ steps.api-task.outputs.task_definition_arn }}" \
+            --output json > /dev/null
+
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$WORKER_SERVICE" \
+            --task-definition "${{ steps.worker-task.outputs.task_definition_arn }}" \
+            --output json > /dev/null
+
+      - name: Wait for ECS services
+        run: |
+          aws ecs wait services-stable \
+            --cluster "$ECS_CLUSTER" \
+            --services "$API_SERVICE" "$WORKER_SERVICE"
+
+      - name: Smoke-test production API
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 5 "$HEALTH_URL"
