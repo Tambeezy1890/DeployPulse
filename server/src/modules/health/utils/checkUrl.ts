@@ -7,6 +7,7 @@ const allowedHosts = [
   "netlify.app",
   "onrender.com",
   "railway.app",
+  "cloudfront.net",
 ];
 
 function validateHealthUrl(rawUrl: string): string {

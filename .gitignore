@@ -3,7 +3,7 @@ node_modules/
 **/node_modules/
 
 # Environment variables
-.env
+.env*
 .env.*
 !.env.example
 
@@ -26,3 +26,4 @@ npm-debug.log*
 test.sh
 *.pem
 /secrets
+.vercel

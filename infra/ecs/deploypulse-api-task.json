@@ -1,0 +1,118 @@
+{
+  "family": "deploypulse-api",
+  "taskRoleArn": "arn:aws:iam::394567896329:role/deploypulse-ecs-task-role",
+  "executionRoleArn": "arn:aws:iam::394567896329:role/deploypulse-ecs-execution-role",
+  "networkMode": "awsvpc",
+  "containerDefinitions": [
+    {
+      "name": "deploypulse-api",
+      "image": "394567896329.dkr.ecr.af-south-1.amazonaws.com/deploypulse-server:v5",
+      "cpu": 0,
+      "portMappings": [
+        {
+          "containerPort": 5050,
+          "hostPort": 5050,
+          "protocol": "tcp",
+          "name": "deploypulse-api-5050-tcp",
+          "appProtocol": "http"
+        }
+      ],
+      "essential": true,
+      "command": [
+        "npm",
+        "start"
+      ],
+      "environment": [
+        {
+          "name": "PORT",
+          "value": "5050"
+        },
+        {
+          "name": "NODE_ENV",
+          "value": "production"
+        }
+      ],
+      "mountPoints": [],
+      "volumesFrom": [],
+      "linuxParameters": {
+        "initProcessEnabled": true
+      },
+      "secrets": [
+        {
+          "name": "DATABASE_URL",
+          "valueFrom": "arn:aws:secretsmanager:af-south-1:394567896329:secret:deploypulse/production/database-mcHEtT:DATABASE_URL::"
+        },
+        {
+          "name": "JWT_SECRET",
+          "valueFrom": "arn:aws:secretsmanager:af-south-1:394567896329:secret:deploypulse/production/application-LTjSoS:JWT_SECRET::"
+        },
+        {
+          "name": "EXPIRES_IN",
+          "valueFrom": "arn:aws:secretsmanager:af-south-1:394567896329:secret:deploypulse/production/application-LTjSoS:EXPIRES_IN::"
+        },
+        {
+          "name": "REFRESH_TOKEN_SECRET",
+          "valueFrom": "arn:aws:secretsmanager:af-south-1:394567896329:secret:deploypulse/production/application-LTjSoS:REFRESH_TOKEN_SECRET::"
+        },
+        {
+          "name": "REFRESH_EXPIRES_IN",
+          "valueFrom": "arn:aws:secretsmanager:af-south-1:394567896329:secret:deploypulse/production/application-LTjSoS:REFRESH_EXPIRES_IN::"
+        },
+        {
+          "name": "GITHUB_WEBHOOK_SECRET",
+          "valueFrom": "arn:aws:secretsmanager:af-south-1:394567896329:secret:deploypulse/production/application-LTjSoS:GITHUB_WEBHOOK_SECRET::"
+        },
+        {
+          "name": "GITHUB_APP_ID",
+          "valueFrom": "arn:aws:secretsmanager:af-south-1:394567896329:secret:deploypulse/production/application-LTjSoS:GITHUB_APP_ID::"
+        },
+        {
+          "name": "GITHUB_APP_SLUG",
+          "valueFrom": "arn:aws:secretsmanager:af-south-1:394567896329:secret:deploypulse/production/application-LTjSoS:GITHUB_APP_SLUG::"
+        },
+        {
+          "name": "GITHUB_APP_PRIVATE_KEY_BASE64",
+          "valueFrom": "arn:aws:secretsmanager:af-south-1:394567896329:secret:deploypulse/production/application-LTjSoS:GITHUB_APP_PRIVATE_KEY_BASE64::"
+        },
+        {
+          "name": "GITHUB_APP_SETUP_STATE_SECRET",
+          "valueFrom": "arn:aws:secretsmanager:af-south-1:394567896329:secret:deploypulse/production/application-LTjSoS:GITHUB_APP_SETUP_STATE_SECRET::"
+        },
+        {
+          "name": "NOTIFICATION_ENCRYPTION_KEY",
+          "valueFrom": "arn:aws:secretsmanager:af-south-1:394567896329:secret:deploypulse/production/application-LTjSoS:NOTIFICATION_ENCRYPTION_KEY::"
+        },
+        {
+          "name": "CLIENT_URL",
+          "valueFrom": "arn:aws:secretsmanager:af-south-1:394567896329:secret:deploypulse/production/application-LTjSoS:CLIENT_URL::"
+        },
+        {
+          "name": "HEALTH_CHECK_INTERVAL_MS",
+          "valueFrom": "arn:aws:secretsmanager:af-south-1:394567896329:secret:deploypulse/production/application-LTjSoS:HEALTH_CHECK_INTERVAL_MS::"
+        }
+      ],
+      "stopTimeout": 30,
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/deploypulse",
+          "awslogs-region": "af-south-1",
+          "awslogs-stream-prefix": "api"
+        }
+      },
+      "systemControls": []
+    }
+  ],
+  "volumes": [],
+  "placementConstraints": [],
+  "requiresCompatibilities": [
+    "FARGATE"
+  ],
+  "cpu": "256",
+  "memory": "512",
+  "runtimePlatform": {
+    "cpuArchitecture": "X86_64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "tags": []
+}
