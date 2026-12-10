@@ -46,7 +46,8 @@ ENV NODE_EXTRA_CA_CERTS=/app/certs/af-south-1-bundle.pem
 
 COPY package.json package-lock.json ./
 
-RUN npm ci --omit=dev \
+RUN npm install --global npm@latest \
+  && npm ci --omit=dev --omit=optional --omit=peer \
   && npm cache clean --force
 
 COPY --from=build --chown=node:node /app/dist ./dist
