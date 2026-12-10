@@ -29,6 +29,7 @@ ENV NODE_ENV=production
 WORKDIR /app
 
 RUN apt-get update \
+  && apt-get upgrade -y \
   && apt-get install -y --no-install-recommends \
     openssl \
     ca-certificates \
@@ -45,8 +46,12 @@ ENV NODE_EXTRA_CA_CERTS=/app/certs/af-south-1-bundle.pem
 
 COPY package.json package-lock.json ./
 
-RUN npm ci --omit=dev \
-  && npm cache clean --force
+RUN npm ci --omit=dev --omit=optional --omit=peer \
+  && npm cache clean --force \
+  && rm -rf \
+    /usr/local/lib/node_modules/npm \
+    /usr/local/bin/npm \
+    /usr/local/bin/npx
 
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/generated ./generated
@@ -60,4 +65,4 @@ EXPOSE 5050
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:5050/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
 
-CMD ["npm", "start"]
+CMD ["node", "dist/src/server.js"]
